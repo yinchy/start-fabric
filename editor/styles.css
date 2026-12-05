@@ -32,7 +32,7 @@ button, select, textarea {
 
 #notice {
   position: fixed;
-  top: 12px;
+  top: 72px;
   left: 50%;
   z-index: 20;
   transform: translateX(-50%);
@@ -82,6 +82,56 @@ button, select, textarea {
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
+}
+
+.toolbar button.soon {
+  opacity: 0.45;
+}
+
+.toolbar button:disabled {
+  opacity: 0.35;
+}
+
+.tool-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#snap-settings {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  z-index: 19;
+  display: grid;
+  gap: 8px;
+  width: 260px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+#snap-settings[hidden] { display: none; }
+
+#snap-settings p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#snap-settings label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#snap-settings input {
+  width: 80px;
+  background: #262c35;
+  border: 1px solid var(--line);
+  color: inherit;
+  border-radius: 3px;
+  padding: 4px 6px;
 }
 
 .sep {
@@ -188,9 +238,24 @@ button, select, textarea {
 
 .vec {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto 1fr auto;
   gap: 4px 8px;
   align-items: center;
+}
+
+.vec-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.vec button, .vec-head button {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  padding: 0 4px;
+  cursor: pointer;
 }
 
 .vec span { font-size: 12px; width: 12px; }

@@ -60,27 +60,26 @@ function setStatus(text) {
   status.textContent = text;
 }
 
-function notify(message, url) {
+let noticeTimer = 0;
+
+function notify(message) {
+  window.clearTimeout(noticeTimer);
   notice.replaceChildren();
   const text = document.createElement("span");
   text.textContent = message;
   notice.append(text);
-  if (url) {
-    const link = document.createElement("a");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noreferrer";
-    link.textContent = "View commit";
-    notice.append(link);
-  }
   const close = document.createElement("button");
   close.type = "button";
   close.textContent = "Dismiss";
   close.addEventListener("click", () => {
+    window.clearTimeout(noticeTimer);
     notice.hidden = true;
   });
   notice.append(close);
   notice.hidden = false;
+  noticeTimer = window.setTimeout(() => {
+    notice.hidden = true;
+  }, 10000);
 }
 
 function markDirty() {
@@ -355,13 +354,13 @@ function renderInspector(force) {
 
   inspector.append(vectorFields("Position", pose.position, 3, (position) => {
     commitPose(node, { position });
-  }));
+  }, [0, 0, 0]));
   inspector.append(rotationFields(pose, (quaternion) => {
     commitPose(node, { quaternion });
   }));
   inspector.append(vectorFields("Scale", pose.scale, 3, (scale) => {
     commitPose(node, { scale });
-  }));
+  }, [1, 1, 1]));
 }
 
 function readOnlyField(label, value) {
@@ -384,15 +383,35 @@ function textField(label, value, onCommit) {
   return wrap;
 }
 
-function vectorFields(title, values, count, onCommit) {
+function vectorFields(title, values, count, onCommit, defaults) {
   const block = document.createElement("div");
+  const head = document.createElement("div");
+  head.className = "vec-head";
   const heading = document.createElement("strong");
   heading.textContent = title;
+  const resetAll = document.createElement("button");
+  resetAll.type = "button";
+  resetAll.tabIndex = -1;
+  resetAll.textContent = "Reset";
+  head.append(heading, resetAll);
   const grid = document.createElement("div");
   grid.className = "vec";
   const labels = ["X", "Y", "Z", "W"];
   const axes = ["axis-x", "axis-y", "axis-z", "axis-w"];
   const next = values.slice(0, count).map((value) => round(value, 4));
+  const inputs = [];
+  const commitAt = (index, value) => {
+    next[index] = value;
+    inputs[index].value = String(value);
+    onCommit(next.slice());
+  };
+  resetAll.addEventListener("click", () => {
+    for (let index = 0; index < count; index += 1) {
+      next[index] = defaults[index];
+      inputs[index].value = String(defaults[index]);
+    }
+    onCommit(defaults.slice());
+  });
   for (let index = 0; index < count; index += 1) {
     const name = document.createElement("span");
     name.className = axes[index];
@@ -401,6 +420,7 @@ function vectorFields(title, values, count, onCommit) {
     input.type = "number";
     input.step = "0.01";
     input.value = String(next[index]);
+    inputs.push(input);
     const commit = () => {
       const parsed = Number(input.value);
       if (!Number.isFinite(parsed)) return;
@@ -409,9 +429,14 @@ function vectorFields(title, values, count, onCommit) {
     };
     input.addEventListener("input", commit);
     input.addEventListener("change", commit);
-    grid.append(name, input);
+    const resetOne = document.createElement("button");
+    resetOne.type = "button";
+    resetOne.tabIndex = -1;
+    resetOne.textContent = "Reset";
+    resetOne.addEventListener("click", () => commitAt(index, defaults[index]));
+    grid.append(name, input, resetOne);
   }
-  block.append(heading, grid);
+  block.append(head, grid);
   return block;
 }
 
@@ -437,11 +462,11 @@ function rotationFields(pose, onCommit) {
   if (state.rotationDisplay === "euler") {
     block.append(vectorFields("XYZ degrees", eulerDegrees(pose.quaternion), 3, (degrees) => {
       onCommit(quaternionFromEuler(degrees));
-    }));
+    }, [0, 0, 0]));
   } else {
     block.append(vectorFields("XYZW", pose.quaternion, 4, (quaternion) => {
       onCommit(quaternion);
-    }));
+    }, [0, 0, 0, 1]));
   }
   return block;
 }
@@ -665,15 +690,20 @@ function confirmReplace(path) {
 }
 
 async function save() {
+  notify("Saving in progress");
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   publishDocument();
   if (!state.doc || !safeJsonPath(state.path)) {
-    setStatus("Choose a .json path inside the repository before saving");
+    const message = "Choose a .json path inside the repository before saving";
+    setStatus(message);
+    notify(message);
     return;
   }
   if (!state.loadedFromRepo && state.replaceConfirmed !== state.path && await fileExists(state.path)) {
     if (!confirmReplace(state.path)) {
-      setStatus(`Save cancelled. ${state.path} was not replaced.`);
+      const message = `Save cancelled. ${state.path} was not replaced.`;
+      setStatus(message);
+      notify(message);
       return;
     }
     state.replaceConfirmed = state.path;
@@ -690,7 +720,7 @@ async function save() {
     const branch = payload.branch || "GitHub";
     const message = `Saved ${payload.path} to ${branch}.`;
     setStatus(message);
-    notify(message, payload.url);
+    notify(message);
     rememberSaved(state.path);
     refreshListing().catch(() => fillFiles());
     return;
@@ -698,7 +728,9 @@ async function save() {
   download(state.path, content);
   const payload = await response.json().catch(() => ({}));
   state.dirty = false;
-  setStatus(payload.error || `Downloaded ${state.path}. The save endpoint is not available yet.`);
+  const message = payload.error || `Downloaded ${state.path}. The save endpoint is not available yet.`;
+  setStatus(message);
+  notify(message);
 }
 
 document.querySelector("#reload").addEventListener("click", async () => {
@@ -733,12 +765,20 @@ document.querySelector("#save").addEventListener("click", () => {
   save().catch((error) => setStatus(error.message));
 });
 
+function updateCenterButtons() {
+  const rotating = document.querySelector("[data-mode=rotate]").classList.contains("active");
+  document.querySelectorAll("[data-center]").forEach((button) => {
+    button.disabled = !rotating;
+  });
+}
+
 for (const button of document.querySelectorAll("[data-mode]")) {
   button.addEventListener("click", () => {
     view.setMode(button.dataset.mode);
     document.querySelectorAll("[data-mode]").forEach((item) => {
       item.classList.toggle("active", item === button);
     });
+    updateCenterButtons();
   });
 }
 for (const button of document.querySelectorAll("[data-space]")) {
@@ -753,6 +793,39 @@ for (const button of document.querySelectorAll("[data-space]")) {
 }
 document.querySelector("[data-mode=translate]").classList.add("active");
 document.querySelector("[data-space=local]").classList.add("active");
+document.querySelector("[data-center=local]").classList.add("active");
+updateCenterButtons();
+
+for (const button of document.querySelectorAll("[data-center]")) {
+  button.addEventListener("click", () => {
+    if (button.disabled) return;
+    view.setRotationCenter(button.dataset.center);
+    document.querySelectorAll("[data-center]").forEach((item) => {
+      item.classList.toggle("active", item === button);
+    });
+  });
+}
+
+const snapPanel = document.querySelector("#snap-settings");
+document.querySelector("#snap-open").addEventListener("click", () => {
+  snapPanel.hidden = !snapPanel.hidden;
+});
+document.querySelector("#snap-close").addEventListener("click", () => {
+  snapPanel.hidden = true;
+});
+function applySnapSettings() {
+  const position = Number(document.querySelector("#snap-position").value);
+  const rotation = Number(document.querySelector("#snap-rotation").value);
+  view.setSnapSteps(position, rotation);
+}
+document.querySelector("#snap-position").addEventListener("change", applySnapSettings);
+document.querySelector("#snap-rotation").addEventListener("change", applySnapSettings);
+
+function featureSoon() {
+  notify("Feature coming soon");
+}
+document.querySelector("#add-point").addEventListener("click", featureSoon);
+document.querySelector("#add-dir").addEventListener("click", featureSoon);
 
 function showPanel(panel) {
   state.panel = panel;
@@ -777,8 +850,6 @@ hideCommentsInput.addEventListener("change", () => {
   revealSelection(true);
 });
 
-document.querySelector("#add-point").addEventListener("click", () => addLight("point"));
-document.querySelector("#add-dir").addEventListener("click", () => addLight("directional"));
 document.querySelector("#stats").addEventListener("click", (event) => {
   state.showStats = !state.showStats;
   event.currentTarget.setAttribute("aria-pressed", String(state.showStats));
@@ -825,7 +896,7 @@ jsonBox.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (event) => {
-  if (event.target === jsonBox) return;
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const modes = { w: "translate", e: "rotate", r: "scale" };
   const mode = modes[event.key.toLowerCase()];
   if (!mode) return;
@@ -833,6 +904,7 @@ window.addEventListener("keydown", (event) => {
   document.querySelectorAll("[data-mode]").forEach((button) => {
     button.classList.toggle("active", button.dataset.mode === mode);
   });
+  updateCenterButtons();
 });
 
 await refreshListing();

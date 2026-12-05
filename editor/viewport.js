@@ -95,7 +95,24 @@ export function createViewport(container, hooks) {
     startWorldQuat: new THREE.Quaternion(),
     startWorldScale: new THREE.Vector3(1, 1, 1),
     startParentQuat: new THREE.Quaternion(),
+    rotationCenter: "local",
+    positionStep: 0.5,
+    rotationStep: 5,
+    orbitPivot: new THREE.Vector3(),
+    orbitOffset: new THREE.Vector3(),
+    startDummyQuat: new THREE.Quaternion(),
   };
+
+  let shiftDown = false;
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Shift") shiftDown = true;
+  });
+  window.addEventListener("keyup", (event) => {
+    if (event.key === "Shift") shiftDown = false;
+  });
+  window.addEventListener("blur", () => {
+    shiftDown = false;
+  });
 
   function jsonBase() {
     return new URL(hooks.jsonPath() || "scene.json", hooks.repoRoot());
@@ -173,16 +190,91 @@ export function createViewport(container, hooks) {
       world.decompose(worldPos, worldQuat, worldScale);
     }
     composeIntoParent(object, worldPos, worldQuat, worldScale);
-    writeTransform(object, state.selected);
+  }
+
+  function snapValue(value, step) {
+    if (!(step > 0)) return value;
+    return Math.round(value / step) * step;
+  }
+
+  function snapWorldPosition(object) {
+    object.updateWorldMatrix(true, false);
+    const worldPos = object.getWorldPosition(new THREE.Vector3());
+    const step = state.positionStep;
+    worldPos.x = snapValue(worldPos.x, step);
+    worldPos.y = snapValue(worldPos.y, step);
+    worldPos.z = snapValue(worldPos.z, step);
+    const worldQuat = object.getWorldQuaternion(new THREE.Quaternion());
+    const worldScale = object.getWorldScale(new THREE.Vector3());
+    composeIntoParent(object, worldPos, worldQuat, worldScale);
+  }
+
+  function snapEuler(object) {
+    const step = state.rotationStep * Math.PI / 180;
+    if (state.space === "world") {
+      object.updateWorldMatrix(true, false);
+      const worldPos = object.getWorldPosition(new THREE.Vector3());
+      const worldQuat = object.getWorldQuaternion(new THREE.Quaternion());
+      const worldScale = object.getWorldScale(new THREE.Vector3());
+      const euler = new THREE.Euler().setFromQuaternion(worldQuat, "XYZ");
+      euler.x = snapValue(euler.x, step);
+      euler.y = snapValue(euler.y, step);
+      euler.z = snapValue(euler.z, step);
+      worldQuat.setFromEuler(euler);
+      composeIntoParent(object, worldPos, worldQuat, worldScale);
+      return;
+    }
+    const euler = new THREE.Euler().setFromQuaternion(object.quaternion, "XYZ");
+    euler.x = snapValue(euler.x, step);
+    euler.y = snapValue(euler.y, step);
+    euler.z = snapValue(euler.z, step);
+    object.quaternion.setFromEuler(euler);
+    object.updateMatrixWorld(true);
+  }
+
+  function orbiting() {
+    return state.mode === "rotate" && state.rotationCenter !== "local";
+  }
+
+  function rotationPivot(object) {
+    if (state.rotationCenter === "world") return new THREE.Vector3();
+    return object.parent.getWorldPosition(new THREE.Vector3());
+  }
+
+  function alignDummy(object) {
+    object.parent.updateWorldMatrix(true, false);
+    object.updateWorldMatrix(true, false);
+    dummy.scale.set(1, 1, 1);
+    if (orbiting()) dummy.position.copy(rotationPivot(object));
+    else dummy.position.setFromMatrixPosition(object.matrixWorld);
+    if (state.space === "world") dummy.quaternion.identity();
+    else if (state.space === "parent") dummy.quaternion.copy(object.parent.getWorldQuaternion(new THREE.Quaternion()));
+    else dummy.quaternion.copy(object.getWorldQuaternion(new THREE.Quaternion()));
+    dummy.updateMatrixWorld(true);
+  }
+
+  function captureOrbit(object) {
+    object.parent.updateWorldMatrix(true, false);
+    object.updateWorldMatrix(true, false);
+    state.orbitPivot.copy(rotationPivot(object));
+    object.getWorldPosition(state.startWorldPos);
+    state.orbitOffset.copy(state.startWorldPos).sub(state.orbitPivot);
+    object.getWorldQuaternion(state.startWorldQuat);
+    object.getWorldScale(state.startWorldScale);
+    state.startDummyQuat.copy(dummy.quaternion);
+  }
+
+  function applyOrbitRotation() {
+    const object = selectedObject();
+    if (!object) return;
+    const worldDelta = dummy.quaternion.clone().multiply(state.startDummyQuat.clone().invert());
+    const worldPos = state.orbitPivot.clone().add(state.orbitOffset.clone().applyQuaternion(worldDelta));
+    const worldQuat = worldDelta.clone().multiply(state.startWorldQuat);
+    composeIntoParent(object, worldPos, worldQuat, state.startWorldScale);
   }
 
   function syncDummy(object) {
-    object.parent.updateWorldMatrix(true, false);
-    object.updateWorldMatrix(true, false);
-    dummy.position.setFromMatrixPosition(object.matrixWorld);
-    dummy.quaternion.copy(object.parent.getWorldQuaternion(new THREE.Quaternion()));
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrixWorld(true);
+    alignDummy(object);
   }
 
   function attachGizmo() {
@@ -193,10 +285,11 @@ export function createViewport(container, hooks) {
       return;
     }
     gizmo.setMode(state.mode);
-    if (state.space === "parent") {
-      syncDummy(object);
+    const useDummy = state.space === "parent" || orbiting();
+    if (useDummy) {
+      alignDummy(object);
       gizmo.attach(dummy);
-      gizmo.setSpace("local");
+      gizmo.setSpace(state.space === "world" ? "world" : "local");
     } else {
       gizmo.attach(object);
       gizmo.setSpace(state.space === "local" ? "local" : "world");
@@ -205,23 +298,31 @@ export function createViewport(container, hooks) {
     selectionBox.visible = true;
   }
 
-  gizmo.addEventListener("objectChange", () => {
+  function applyDrag() {
     const object = selectedObject();
     if (!object || !state.dragging) return;
-    if (state.space === "parent") applyParentGizmo();
-    else writeTransform(object, state.selected);
+    if (orbiting()) applyOrbitRotation();
+    else if (state.space === "parent") applyParentGizmo();
+    if (shiftDown && state.mode === "translate") snapWorldPosition(object);
+    if (shiftDown && state.mode === "rotate") snapEuler(object);
+    writeTransform(object, state.selected);
     selectionBox.setFromObject(object);
-  });
+  }
+
+  gizmo.addEventListener("objectChange", applyDrag);
 
   let pressedGizmo = false;
   renderer.domElement.addEventListener("pointerdown", (event) => {
     state.pointerStart = [event.clientX, event.clientY];
+    if (event.shiftKey) shiftDown = true;
     pressedGizmo = Boolean(gizmo.axis);
     if (!pressedGizmo) return;
     state.dragging = true;
     orbit.enabled = false;
     const object = selectedObject();
-    if (object && state.space === "parent") captureParentGesture(object);
+    if (!object) return;
+    if (orbiting()) captureOrbit(object);
+    else if (state.space === "parent") captureParentGesture(object);
   });
 
   function clearGroup(group) {
@@ -543,6 +644,16 @@ export function createViewport(container, hooks) {
     return true;
   }
 
+  function setRotationCenter(center) {
+    state.rotationCenter = center;
+    attachGizmo();
+  }
+
+  function setSnapSteps(positionStep, rotationStep) {
+    if (positionStep > 0) state.positionStep = positionStep;
+    if (rotationStep > 0) state.rotationStep = rotationStep;
+  }
+
   function pullTransforms(root) {
     walk(root, (node) => {
       const object = objects.get(node);
@@ -567,5 +678,7 @@ export function createViewport(container, hooks) {
     readPose,
     writePose,
     pullTransforms,
+    setRotationCenter,
+    setSnapSteps,
   };
 }

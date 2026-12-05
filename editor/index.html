@@ -16,7 +16,6 @@
 </head>
 <body>
   <header class="toolbar">
-    <div id="notice" hidden role="status"></div>
     <select id="file" aria-label="Fabric JSON"></select>
     <button id="reload" type="button">Load</button>
     <button id="new" type="button">New</button>
@@ -26,15 +25,30 @@
     <button data-mode="rotate" type="button">Rotate</button>
     <button data-mode="scale" type="button">Scale</button>
     <span class="sep"></span>
+    <span class="tool-label">Planes</span>
     <button data-space="local" type="button">Local</button>
     <button data-space="parent" type="button">Parent</button>
     <button data-space="world" type="button">World</button>
     <span class="sep"></span>
-    <button id="add-point" type="button">Add point light</button>
-    <button id="add-dir" type="button">Add directional light</button>
+    <span class="tool-label">Center</span>
+    <button data-center="local" type="button" disabled>Local</button>
+    <button data-center="parent" type="button" disabled>Parent</button>
+    <button data-center="world" type="button" disabled>World</button>
+    <button id="snap-open" type="button">Snap</button>
+    <span class="sep"></span>
+    <button id="add-point" class="soon" type="button" aria-disabled="true">Add point light</button>
+    <button id="add-dir" class="soon" type="button" aria-disabled="true">Add directional light</button>
     <button id="stats" type="button" aria-pressed="false">Resources</button>
     <span id="status"></span>
   </header>
+  <div id="notice" hidden role="status"></div>
+  <div id="snap-settings" hidden>
+    <strong>Snap</strong>
+    <p>Hold Shift while dragging. Position snaps to the world grid. Rotation snaps to absolute Euler degrees.</p>
+    <label>Position <input id="snap-position" type="number" min="0.01" step="0.1" value="0.5"> m</label>
+    <label>Rotation <input id="snap-rotation" type="number" min="0.1" step="1" value="5"> °</label>
+    <button id="snap-close" type="button">Close</button>
+  </div>
   <div class="workspace">
     <aside id="tree"></aside>
     <div id="view">
