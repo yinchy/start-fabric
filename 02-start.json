@@ -91,13 +91,13 @@
                      },
                      "Name": "Point light",
                      "sKind": "point",
-                     "fBrightness": 2,
+                     "fBrightness": 20,
                      "fColor": "0000FF",
                      "Transform": {
                         "Position": [
-                           0.3764,
-                           -1.0282,
-                           1.113
+                           0.5963,
+                           -1.7985,
+                           -0.1325
                         ],
                         "Rotation": [
                            0,
