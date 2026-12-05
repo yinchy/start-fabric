@@ -244,8 +244,8 @@ export function createViewport(container, hooks) {
   }
 
   function orientGltf(gltfScene) {
-    // glTF is Y-up. The fabric host maps +Y onto world +Z so a base at y = 0 sits on z = 0.
-    gltfScene.rotation.x = -Math.PI / 2;
+    // glTF is Y-up. +90° about X maps +Y onto fabric +Z, so a base at y = 0 sits on z = 0.
+    gltfScene.rotation.x = Math.PI / 2;
     gltfScene.updateMatrix();
     return gltfScene;
   }
