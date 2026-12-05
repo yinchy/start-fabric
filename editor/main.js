@@ -169,11 +169,9 @@ async function readFile(path) {
 }
 
 function jsonChoices() {
-  const choices = state.paths.filter((path) => path.endsWith(".json") && !path.startsWith("editor/"));
-  if (state.path?.endsWith(".json") && !state.path.startsWith("editor/") && !choices.includes(state.path)) {
-    choices.push(state.path);
-  }
-  return choices.sort((a, b) => a.localeCompare(b));
+  return state.paths
+    .filter((path) => path.endsWith(".json") && !path.startsWith("editor/"))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 function fillFiles() {
@@ -190,10 +188,14 @@ function fillFiles() {
   }
 }
 
-function rememberPath(path) {
-  if (!path || state.paths.includes(path)) return;
-  state.paths.push(path);
+const savedInSession = new Set();
+
+function rememberSaved(path) {
+  if (!path) return;
+  savedInSession.add(path);
+  if (!state.paths.includes(path)) state.paths.push(path);
   state.assets = state.paths.filter((item) => /\.(json|wasm|glb|gltf)$/i.test(item) && !item.startsWith("editor/") && !item.startsWith("worker/"));
+  fillFiles();
 }
 
 function renderTree() {
@@ -482,7 +484,6 @@ function formatBytes(bytes) {
 function openDocument(doc, path, forceCamera) {
   state.doc = doc;
   state.path = path;
-  rememberPath(path);
   state.selected = sceneOf(doc);
   state.dirty = false;
   fillFiles();
@@ -635,7 +636,9 @@ function renderAssets() {
 
 async function refreshListing() {
   const listed = await repoPaths();
-  if (state.path && !listed.includes(state.path)) listed.push(state.path);
+  for (const path of savedInSession) {
+    if (!listed.includes(path)) listed.push(path);
+  }
   state.paths = listed;
   state.assets = state.paths.filter((path) => /\.(json|wasm|glb|gltf)$/i.test(path) && !path.startsWith("editor/") && !path.startsWith("worker/"));
   fillFiles();
@@ -670,7 +673,7 @@ async function save() {
     const message = `Saved ${payload.path} to ${branch}.`;
     setStatus(message);
     notify(message, payload.url);
-    rememberPath(state.path);
+    rememberSaved(state.path);
     refreshListing().catch(() => fillFiles());
     return;
   }
