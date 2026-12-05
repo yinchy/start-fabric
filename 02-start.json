@@ -83,7 +83,36 @@
                      1,
                      1
                   ]
-               }
+               },
+               "aChildren": [
+                  {
+                     "Head": {
+                        "Self": "L-1"
+                     },
+                     "Name": "Point light",
+                     "sKind": "point",
+                     "fBrightness": 2,
+                     "fColor": "0000FF",
+                     "Transform": {
+                        "Position": [
+                           0.3764,
+                           -1,
+                           1.113
+                        ],
+                        "Rotation": [
+                           0,
+                           0,
+                           0,
+                           1
+                        ],
+                        "Scale": [
+                           1,
+                           1,
+                           1
+                        ]
+                     }
+                  }
+               ]
             },
             {
                "Head": {
