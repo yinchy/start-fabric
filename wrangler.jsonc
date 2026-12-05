@@ -1,5 +1,6 @@
 {
-  "name": "start-fabric",
+  "name": "draft-scenemaker",
+  "workers_dev": true,
   "compatibility_date": "2026-12-05",
   "main": "worker/index.js",
   "assets": {
