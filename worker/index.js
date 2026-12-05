@@ -26,6 +26,33 @@ function toBase64(text) {
   return btoa(binary);
 }
 
+function contentsUrl(env, path) {
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  return `https://api.github.com/repos/${env.GITHUB_REPO}/contents/${encoded}?ref=${encodeURIComponent(env.GITHUB_BRANCH)}`;
+}
+
+async function readJson(env, url) {
+  const path = url.searchParams.get("path");
+  if (!safeJsonPath(path)) {
+    return Response.json({ error: "path must be a JSON file inside the repository" }, { status: 400 });
+  }
+  const response = await fetch(contentsUrl(env, path), {
+    headers: headers(env, { Accept: "application/vnd.github.raw+json" }),
+  });
+  if (!response.ok) {
+    return Response.json(
+      { error: `GitHub could not read ${path} (${response.status})` },
+      { status: 502 },
+    );
+  }
+  return new Response(await response.text(), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 async function listTree(env) {
   const url = `https://api.github.com/repos/${env.GITHUB_REPO}/git/trees/${env.GITHUB_BRANCH}?recursive=1`;
   const response = await fetch(url, { headers: headers(env) });
@@ -54,8 +81,8 @@ async function saveJson(env, request) {
     return Response.json({ error: "path must be a JSON file inside the repository" }, { status: 400 });
   }
 
-  const endpoint = `https://api.github.com/repos/${env.GITHUB_REPO}/contents/${body.path.split("/").map(encodeURIComponent).join("/")}`;
-  const current = await fetch(`${endpoint}?ref=${encodeURIComponent(env.GITHUB_BRANCH)}`, {
+  const endpoint = contentsUrl(env, body.path);
+  const current = await fetch(endpoint, {
     headers: headers(env),
   });
   let sha;
@@ -68,7 +95,7 @@ async function saveJson(env, request) {
     );
   }
 
-  const commit = await fetch(endpoint, {
+  const commit = await fetch(endpoint.split("?")[0], {
     method: "PUT",
     headers: headers(env, { "Content-Type": "application/json" }),
     body: JSON.stringify({
@@ -98,6 +125,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/api/tree") return listTree(env);
+    if (request.method === "GET" && url.pathname === "/api/file") return readJson(env, url);
     if (request.method === "POST" && url.pathname === "/api/save") return saveJson(env, request);
     return new Response("Not found", { status: 404 });
   },
