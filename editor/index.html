@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scene maker</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="toolbar">
+    <select id="file" aria-label="Fabric JSON"></select>
+    <button id="reload" type="button">Load</button>
+    <button id="new" type="button">New</button>
+    <button id="save" type="button">Save</button>
+    <span class="sep"></span>
+    <button data-mode="translate" type="button">Move</button>
+    <button data-mode="rotate" type="button">Rotate</button>
+    <button data-mode="scale" type="button">Scale</button>
+    <span class="sep"></span>
+    <button data-space="local" type="button">Local</button>
+    <button data-space="parent" type="button">Parent</button>
+    <button data-space="world" type="button">World</button>
+    <span class="sep"></span>
+    <button id="add-point" type="button">Add point light</button>
+    <button id="add-dir" type="button">Add directional light</button>
+    <button id="stats" type="button" aria-pressed="false">Resources</button>
+    <span id="status"></span>
+  </header>
+  <div class="workspace">
+    <aside id="tree"></aside>
+    <div id="view">
+      <div id="stats-panel" hidden></div>
+    </div>
+    <textarea id="json" spellcheck="false" aria-label="Fabric JSON"></textarea>
+  </div>
+  <aside id="assets">
+    <div id="crumbs"></div>
+    <div id="grid"></div>
+  </aside>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
