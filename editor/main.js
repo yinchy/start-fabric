@@ -481,9 +481,11 @@ function formatBytes(bytes) {
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
-function openDocument(doc, path, forceCamera) {
+function openDocument(doc, path, forceCamera, loadedFromRepo) {
   state.doc = doc;
   state.path = path;
+  state.loadedFromRepo = loadedFromRepo === true;
+  state.replaceConfirmed = null;
   state.selected = sceneOf(doc);
   state.dirty = false;
   fillFiles();
@@ -499,7 +501,7 @@ async function loadPath(path) {
   const text = await readFile(path);
   const doc = JSON.parse(text);
   if (!sceneOf(doc)) throw new Error(`${path} has no Data.Scene`);
-  openDocument(doc, path, true);
+  openDocument(doc, path, true, true);
 }
 
 function addNode(node, parentNode) {
@@ -654,11 +656,28 @@ function download(path, content) {
   URL.revokeObjectURL(url);
 }
 
+async function fileExists(path) {
+  if (state.paths.includes(path) || savedInSession.has(path)) return true;
+  const response = await fetch(`/api/file?path=${encodeURIComponent(path)}`, { cache: "no-store" });
+  return response.ok;
+}
+
+function confirmReplace(path) {
+  return window.confirm(`${path} already exists on ${BRANCH}. Saving will replace that file. Continue?`);
+}
+
 async function save() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   if (!state.doc || !safeJsonPath(state.path)) {
     setStatus("Choose a .json path inside the repository before saving");
     return;
+  }
+  if (!state.loadedFromRepo && state.replaceConfirmed !== state.path && await fileExists(state.path)) {
+    if (!confirmReplace(state.path)) {
+      setStatus(`Save cancelled. ${state.path} was not replaced.`);
+      return;
+    }
+    state.replaceConfirmed = state.path;
   }
   const content = JSON.stringify(state.doc, null, 3);
   const response = await fetch("/api/save", {
@@ -692,7 +711,7 @@ document.querySelector("#reload").addEventListener("click", async () => {
   }
 });
 
-document.querySelector("#new").addEventListener("click", () => {
+document.querySelector("#new").addEventListener("click", async () => {
   if (!confirmDiscard()) return;
   const path = window.prompt("JSON path in the repository", "03-scene.json");
   if (!path) return;
@@ -700,8 +719,14 @@ document.querySelector("#new").addEventListener("click", () => {
     setStatus("Use a simple path ending in .json");
     return;
   }
+  const exists = await fileExists(path);
+  if (exists && !confirmReplace(path)) {
+    setStatus(`Create cancelled. ${path} was not replaced.`);
+    return;
+  }
   const name = path.split("/").pop().replace(/\.json$/i, "");
-  openDocument(blankFabric(name), path, true);
+  openDocument(blankFabric(name), path, true, false);
+  if (exists) state.replaceConfirmed = path;
   markDirty();
 });
 
