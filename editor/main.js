@@ -25,7 +25,7 @@ const statsPanel = document.querySelector("#stats-panel");
 const state = {
   paths: [],
   assets: [],
-  assetDir: "assets",
+  assetDir: "",
   path: "",
   doc: null,
   selected: null,
@@ -325,6 +325,15 @@ function addLight(kind) {
 
 function renderCrumbs() {
   crumbs.replaceChildren();
+  const root = document.createElement("button");
+  root.type = "button";
+  root.textContent = BRANCH;
+  root.addEventListener("click", () => {
+    state.assetDir = "";
+    renderAssets();
+  });
+  crumbs.append(root);
+  if (!state.assetDir) return;
   const parts = state.assetDir.split("/");
   parts.forEach((part, index) => {
     const button = document.createElement("button");
@@ -336,6 +345,20 @@ function renderCrumbs() {
     });
     crumbs.append(button);
   });
+}
+
+function openListedFile(file) {
+  const lower = file.toLowerCase();
+  if (lower.endsWith(".glb") || lower.endsWith(".gltf")) {
+    addAsset(file);
+    return;
+  }
+  if (lower.endsWith(".json")) {
+    if (!confirmDiscard()) return;
+    loadPath(file).catch((error) => setStatus(error.message));
+    return;
+  }
+  setStatus(`${file} is on ${BRANCH}`);
 }
 
 function renderAssets() {
@@ -354,10 +377,11 @@ function renderAssets() {
     grid.append(button);
   }
   for (const file of files) {
+    const lower = file.toLowerCase();
     const card = document.createElement("button");
     card.type = "button";
     card.className = "asset";
-    card.draggable = true;
+    card.draggable = lower.endsWith(".glb") || lower.endsWith(".gltf");
     const img = document.createElement("img");
     img.alt = "";
     const cached = state.thumbnails.get(file);
@@ -365,12 +389,13 @@ function renderAssets() {
     const name = document.createElement("span");
     name.textContent = file.split("/").pop();
     card.append(img, name);
-    card.addEventListener("click", () => addAsset(file));
+    card.addEventListener("click", () => openListedFile(file));
     card.addEventListener("dragstart", (event) => {
+      if (!card.draggable) return;
       event.dataTransfer.setData("application/x-fabric-asset", file);
     });
     grid.append(card);
-    if (!cached) {
+    if (!cached && card.draggable) {
       const reference = toReference(state.path || "scene.json", file);
       view.thumbnail(reference).then((url) => {
         if (!url) return;
@@ -383,7 +408,7 @@ function renderAssets() {
 
 async function refreshListing() {
   state.paths = await repoPaths();
-  state.assets = state.paths.filter((path) => path.startsWith("assets/") && path.toLowerCase().endsWith(".glb"));
+  state.assets = state.paths.filter((path) => /\.(json|wasm|glb|gltf)$/i.test(path) && !path.startsWith("editor/") && !path.startsWith("worker/"));
   fillFiles();
   renderAssets();
 }

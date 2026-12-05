@@ -16,7 +16,7 @@ function safeDataPath(path) {
   if (typeof path !== "string" || path.includes("..") || path.startsWith("/") || path.includes("\\")) return false;
   if (!/^[A-Za-z0-9._/-]+$/.test(path)) return false;
   if (path.startsWith("editor/") || path.startsWith("worker/")) return false;
-  return path.startsWith("assets/") || path.startsWith("modules/") || path.endsWith(".json");
+  return /\.(json|wasm|glb|gltf|bin)$/i.test(path);
 }
 
 function contentType(path) {

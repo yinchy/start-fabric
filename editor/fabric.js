@@ -112,7 +112,7 @@ export function listDir(paths, dir) {
     const rest = prefix ? path.slice(prefix.length) : path;
     const slash = rest.indexOf("/");
     if (slash === -1) {
-      if (rest.toLowerCase().endsWith(".glb")) files.push(path);
+      if (/\.(json|wasm|glb|gltf)$/i.test(rest)) files.push(path);
     } else {
       folders.add(prefix + rest.slice(0, slash));
     }
