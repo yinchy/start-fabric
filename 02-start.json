@@ -84,6 +84,33 @@
                      1
                   ]
                }
+            },
+            {
+               "Head": {
+                  "Self": "P-2"
+               },
+               "Name": "cube111",
+               "Resource": {
+                  "sReference": "assets/cube111.glb"
+               },
+               "Transform": {
+                  "Position": [
+                     -1.8134,
+                     0,
+                     0
+                  ],
+                  "Rotation": [
+                     0,
+                     0,
+                     0,
+                     1
+                  ],
+                  "Scale": [
+                     1,
+                     1,
+                     1
+                  ]
+               }
             }
          ],
          "Transform": {
