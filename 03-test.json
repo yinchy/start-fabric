@@ -1,0 +1,76 @@
+{
+   "Container": "03-test",
+   "Services": {},
+   "Modules": [
+      {
+         "sUrl": "modules/map.wasm"
+      }
+   ],
+   "Primary": {
+      "rgbBackground": "1C2430",
+      "Camera": {
+         "Position": [
+            -4,
+            0,
+            1.2
+         ],
+         "Rotation": [
+            0,
+            0,
+            0,
+            1
+         ]
+      },
+      "Ambient": {
+         "fBrightness": 0.35,
+         "fColor": "FFFFFF"
+      },
+      "Directional": {
+         "fBrightness": 0.9,
+         "fColor": "FFF4E0",
+         "Rotation": [
+            0,
+            0.4226,
+            0,
+            0.9063
+         ]
+      }
+   },
+   "Data": {
+      "Scene": {
+         "Head": {
+            "Self": "R-1"
+         },
+         "Name": "Root",
+         "aChildren": [
+            {
+               "Head": {
+                  "Self": "P-1"
+               },
+               "Name": "cube111",
+               "Resource": {
+                  "sReference": "assets/cube111.glb"
+               },
+               "Transform": {
+                  "Position": [
+                     0,
+                     0,
+                     0.6503
+                  ],
+                  "Rotation": [
+                     0.0433,
+                     -0.3492,
+                     0.3154,
+                     0.8813
+                  ],
+                  "Scale": [
+                     1,
+                     1,
+                     1
+                  ]
+               }
+            }
+         ]
+      }
+   }
+}
