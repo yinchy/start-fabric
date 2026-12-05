@@ -85,7 +85,13 @@ async function saveJson(env, request) {
       { status: 502 },
     );
   }
-  return Response.json({ ok: true, path: body.path });
+  const saved = await commit.json();
+  return Response.json({
+    ok: true,
+    path: body.path,
+    branch: env.GITHUB_BRANCH,
+    url: saved.commit?.html_url ?? null,
+  });
 }
 
 export default {

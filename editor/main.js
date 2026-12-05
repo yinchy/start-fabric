@@ -47,8 +47,33 @@ const view = createViewport(document.querySelector("#view"), {
   onStats: () => renderStats(),
 });
 
+const notice = document.querySelector("#notice");
+
 function setStatus(text) {
   status.textContent = text;
+}
+
+function notify(message, url) {
+  notice.replaceChildren();
+  const text = document.createElement("span");
+  text.textContent = message;
+  notice.append(text);
+  if (url) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    link.textContent = "View commit";
+    notice.append(link);
+  }
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "Dismiss";
+  close.addEventListener("click", () => {
+    notice.hidden = true;
+  });
+  notice.append(close);
+  notice.hidden = false;
 }
 
 function markDirty() {
@@ -386,8 +411,12 @@ async function save() {
     body: JSON.stringify({ path: state.path, content }),
   });
   if (response.ok) {
+    const payload = await response.json();
     state.dirty = false;
-    setStatus(`Saved ${state.path} to GitHub. Cloudflare will deploy that commit.`);
+    const branch = payload.branch || "GitHub";
+    const message = `Saved ${payload.path} to ${branch}.`;
+    setStatus(message);
+    notify(message, payload.url);
     return;
   }
   download(state.path, content);

@@ -30,6 +30,37 @@ button, select, textarea {
   color: inherit;
 }
 
+#notice {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  max-width: min(640px, calc(100% - 24px));
+  padding: 10px 12px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+#notice[hidden] { display: none; }
+
+#notice a, #notice button {
+  color: inherit;
+  font-weight: 600;
+}
+
+#notice button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
