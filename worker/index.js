@@ -9,11 +9,22 @@ function headers(env, extra) {
 }
 
 function safeJsonPath(path) {
-  return typeof path === "string" &&
-    !path.includes("..") &&
-    !path.startsWith("/") &&
-    !path.includes("\\") &&
-    /^[A-Za-z0-9._/-]+\.json$/.test(path);
+  return safeDataPath(path) && path.endsWith(".json");
+}
+
+function safeDataPath(path) {
+  if (typeof path !== "string" || path.includes("..") || path.startsWith("/") || path.includes("\\")) return false;
+  if (!/^[A-Za-z0-9._/-]+$/.test(path)) return false;
+  if (path.startsWith("editor/") || path.startsWith("worker/")) return false;
+  return path.startsWith("assets/") || path.startsWith("modules/") || path.endsWith(".json");
+}
+
+function contentType(path) {
+  if (path.endsWith(".json") || path.endsWith(".gltf")) return "application/json; charset=utf-8";
+  if (path.endsWith(".wasm")) return "application/wasm";
+  if (path.endsWith(".png")) return "image/png";
+  if (path.endsWith(".jpg") || path.endsWith(".jpeg")) return "image/jpeg";
+  return "application/octet-stream";
 }
 
 function toBase64(text) {
@@ -45,9 +56,31 @@ async function readJson(env, url) {
       { status: 502 },
     );
   }
-  return new Response(await response.text(), {
+  return new Response(response.body, {
     headers: {
-      "Content-Type": "application/json; charset=utf-8",
+      "Content-Type": contentType(path),
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+async function readRaw(env, url) {
+  const path = url.searchParams.get("path");
+  if (!safeDataPath(path)) {
+    return Response.json({ error: "path is outside the fabric data" }, { status: 400 });
+  }
+  const response = await fetch(contentsUrl(env, path), {
+    headers: headers(env, { Accept: "application/vnd.github.raw+json" }),
+  });
+  if (!response.ok) {
+    return Response.json(
+      { error: `GitHub could not read ${path} (${response.status})` },
+      { status: 502 },
+    );
+  }
+  return new Response(response.body, {
+    headers: {
+      "Content-Type": contentType(path),
       "Cache-Control": "no-store",
     },
   });
@@ -66,7 +99,9 @@ async function listTree(env) {
   const paths = (data.tree ?? [])
     .filter((item) => item.type === "blob")
     .map((item) => item.path);
-  return Response.json({ paths });
+  return Response.json({ paths }, {
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 async function saveJson(env, request) {
@@ -126,6 +161,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/api/tree") return listTree(env);
     if (request.method === "GET" && url.pathname === "/api/file") return readJson(env, url);
+    if (request.method === "GET" && url.pathname === "/api/raw") return readRaw(env, url);
     if (request.method === "POST" && url.pathname === "/api/save") return saveJson(env, request);
     return new Response("Not found", { status: 404 });
   },

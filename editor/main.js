@@ -93,7 +93,7 @@ function confirmDiscard() {
 
 async function repoPaths() {
   try {
-    const response = await fetch("/api/tree");
+    const response = await fetch("/api/tree", { cache: "no-store" });
     if (response.ok) return (await response.json()).paths ?? [];
   } catch {
     // The static page lists the public repository until the Worker is deployed.
@@ -108,15 +108,9 @@ async function repoPaths() {
 }
 
 async function readFile(path) {
-  if (safeJsonPath(path)) {
-    const fromRepo = await fetch(`/api/file?path=${encodeURIComponent(path)}`, { cache: "no-store" });
-    if (fromRepo.ok) return fromRepo.text();
-  }
-  const local = new URL(path, new URL("../", import.meta.url));
-  let response = await fetch(local, { cache: "no-store" });
-  if (!response.ok) {
-    response = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/${path}`, { cache: "no-store" });
-  }
+  const fromRepo = await fetch(`/api/file?path=${encodeURIComponent(path)}`, { cache: "no-store" });
+  if (fromRepo.ok) return fromRepo.text();
+  let response = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/${path}`, { cache: "no-store" });
   if (!response.ok) {
     response = await fetch(`https://raw.githubusercontent.com/${REPO}/main/${path}`, { cache: "no-store" });
   }

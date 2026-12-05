@@ -102,7 +102,11 @@ export function createViewport(container, hooks) {
   }
 
   function modelUrl(reference) {
-    return new URL(reference, jsonBase()).href;
+    const absolute = new URL(reference, jsonBase());
+    const root = new URL(hooks.repoRoot());
+    if (absolute.origin !== root.origin) return absolute.href;
+    const path = decodeURIComponent(absolute.pathname.replace(/^\//, ""));
+    return new URL(`api/raw?path=${encodeURIComponent(path)}`, root).href;
   }
 
   function selectedObject() {
