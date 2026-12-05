@@ -501,6 +501,47 @@ export function createViewport(container, hooks) {
     });
   }
 
+  function readPose(node) {
+    const object = objects.get(node);
+    const transform = node?.Transform ?? {};
+    if (!object || state.space !== "world") {
+      return {
+        space: state.space,
+        position: [...(object ? object.position.toArray() : transform.Position ?? [0, 0, 0])],
+        quaternion: [...(object ? object.quaternion.toArray() : transform.Rotation ?? [0, 0, 0, 1])],
+        scale: [...(object ? object.scale.toArray() : transform.Scale ?? [1, 1, 1])],
+      };
+    }
+    object.updateWorldMatrix(true, false);
+    return {
+      space: "world",
+      position: object.getWorldPosition(new THREE.Vector3()).toArray(),
+      quaternion: object.getWorldQuaternion(new THREE.Quaternion()).toArray(),
+      scale: object.getWorldScale(new THREE.Vector3()).toArray(),
+    };
+  }
+
+  function writePose(node, pose) {
+    const object = objects.get(node);
+    if (!object) return;
+    const position = new THREE.Vector3().fromArray(pose.position);
+    const quaternion = new THREE.Quaternion().fromArray(pose.quaternion).normalize();
+    const scale = new THREE.Vector3().fromArray(pose.scale);
+    if (state.space === "world") composeIntoParent(object, position, quaternion, scale);
+    else {
+      object.position.copy(position);
+      object.quaternion.copy(quaternion);
+      object.scale.copy(scale);
+      object.updateMatrixWorld(true);
+    }
+    writeTransform(object, node);
+    if (state.selected === node) {
+      selectionBox.setFromObject(object);
+      if (state.space === "parent") syncDummy(object);
+      attachGizmo();
+    }
+  }
+
   return {
     setDocument,
     select,
@@ -511,5 +552,7 @@ export function createViewport(container, hooks) {
     totalStats,
     thumbnail,
     resize,
+    readPose,
+    writePose,
   };
 }

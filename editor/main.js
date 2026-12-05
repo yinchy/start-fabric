@@ -9,13 +9,19 @@ import {
   nodeId,
   safeJsonPath,
   sceneOf,
+  stripComments,
+  restoreComments,
   toReference,
   walk,
 } from "./fabric.js";
 import { createViewport } from "./viewport.js";
+import * as THREE from "three";
 
 const fileSelect = document.querySelector("#file");
 const jsonBox = document.querySelector("#json");
+const inspector = document.querySelector("#inspector");
+const hideCommentsInput = document.querySelector("#hide-comments-input");
+const hideCommentsLabel = document.querySelector("#hide-comments");
 const tree = document.querySelector("#tree");
 const grid = document.querySelector("#grid");
 const crumbs = document.querySelector("#crumbs");
@@ -33,6 +39,10 @@ const state = {
   suppress: false,
   showStats: false,
   thumbnails: new Map(),
+  panel: "json",
+  hideComments: true,
+  rotationDisplay: "quaternion",
+  space: "local",
 };
 
 const view = createViewport(document.querySelector("#view"), {
@@ -42,6 +52,7 @@ const view = createViewport(document.querySelector("#view"), {
     writeJson();
     markDirty();
     renderStats();
+    renderInspector();
   },
   onPick: (node) => select(node, "view"),
   onStats: () => renderStats(),
@@ -83,8 +94,21 @@ function markDirty() {
 
 function writeJson() {
   state.suppress = true;
-  jsonBox.value = JSON.stringify(state.doc, null, 3);
+  const shown = state.hideComments ? stripComments(state.doc) : state.doc;
+  jsonBox.value = JSON.stringify(shown, null, 3);
   state.suppress = false;
+  revealSelection(false);
+}
+
+function revealSelection(highlight) {
+  if (state.panel !== "json" || !state.selected) return;
+  const needle = `"Self": "${nodeId(state.selected)}"`;
+  const index = jsonBox.value.indexOf(needle);
+  if (index < 0) return;
+  const line = jsonBox.value.slice(0, index).split("\n").length - 1;
+  const lineHeight = parseFloat(getComputedStyle(jsonBox).lineHeight) || 18;
+  jsonBox.scrollTop = Math.max(0, line * lineHeight - jsonBox.clientHeight * 0.25);
+  if (highlight) jsonBox.setSelectionRange(index, index + needle.length);
 }
 
 function confirmDiscard() {
@@ -212,11 +236,175 @@ function select(node, source) {
   view.select(node);
   renderTree();
   renderStats();
-  const id = nodeId(node);
-  const needle = `"Self": "${id}"`;
-  const index = jsonBox.value.indexOf(needle);
-  if (index >= 0 && source === "tree") jsonBox.setSelectionRange(index, index + needle.length);
-  setStatus(`${node.Name || "Node"} ${id}`);
+  renderInspector();
+  if (state.panel === "json") revealSelection(source !== "json");
+  setStatus(`${node.Name || "Node"} ${nodeId(node)}`);
+}
+
+function round(value, places) {
+  const factor = 10 ** places;
+  const rounded = Math.round(value * factor) / factor;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function eulerDegrees(quaternion) {
+  const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().fromArray(quaternion), "XYZ");
+  return [euler.x, euler.y, euler.z].map((radian) => radian * 180 / Math.PI);
+}
+
+function quaternionFromEuler(degrees) {
+  const euler = new THREE.Euler(
+    degrees[0] * Math.PI / 180,
+    degrees[1] * Math.PI / 180,
+    degrees[2] * Math.PI / 180,
+    "XYZ",
+  );
+  return new THREE.Quaternion().setFromEuler(euler).toArray();
+}
+
+const FRAME_LABEL = { local: "Local", parent: "Parent", world: "World" };
+
+function renderInspector(force) {
+  if (!force && inspector.contains(document.activeElement)) return;
+  inspector.replaceChildren();
+  const node = state.selected;
+  if (!node) {
+    inspector.textContent = "Select an object.";
+    return;
+  }
+  const pose = view.readPose(node);
+  const frame = document.createElement("div");
+  frame.className = `frame-banner ${pose.space}`;
+  const title = document.createElement("div");
+  title.textContent = `${FRAME_LABEL[pose.space] || pose.space} frame`;
+  const note = document.createElement("p");
+  note.className = "frame-note";
+  note.textContent = "Edits are stored as the node's local transform.";
+  frame.append(title, note);
+  inspector.append(frame);
+
+  const fields = document.createElement("div");
+  fields.className = "fields";
+  fields.append(textField("Name", node.Name || "", (value) => {
+    node.Name = value;
+    renderTree();
+    writeJson();
+    markDirty();
+  }));
+  fields.append(readOnlyField("Id", nodeId(node)));
+  if (node.Resource) {
+    fields.append(textField("Model", node.Resource.sReference || "", (value) => {
+      node.Resource.sReference = value;
+      view.setDocument(state.doc, { keepSelection: true });
+      writeJson();
+      markDirty();
+    }));
+  }
+  if (nodeClass(node) === "L") {
+    fields.append(textField("Brightness", String(node.fBrightness ?? 1), (value) => {
+      node.fBrightness = Number(value);
+      view.setDocument(state.doc, { keepSelection: true });
+      writeJson();
+      markDirty();
+    }));
+    fields.append(textField("Color", node.fColor || "FFFFFF", (value) => {
+      node.fColor = value;
+      view.setDocument(state.doc, { keepSelection: true });
+      writeJson();
+      markDirty();
+    }));
+  }
+  inspector.append(fields);
+
+  inspector.append(vectorFields("Position", pose.position, 3, (position) => {
+    view.writePose(node, { ...view.readPose(node), position });
+  }));
+  inspector.append(rotationFields(pose, (quaternion) => {
+    view.writePose(node, { ...view.readPose(node), quaternion });
+  }));
+  inspector.append(vectorFields("Scale", pose.scale, 3, (scale) => {
+    view.writePose(node, { ...view.readPose(node), scale });
+  }));
+}
+
+function readOnlyField(label, value) {
+  const wrap = document.createElement("label");
+  wrap.textContent = label;
+  const input = document.createElement("input");
+  input.value = value;
+  input.readOnly = true;
+  wrap.append(input);
+  return wrap;
+}
+
+function textField(label, value, onCommit) {
+  const wrap = document.createElement("label");
+  wrap.textContent = label;
+  const input = document.createElement("input");
+  input.value = value;
+  input.addEventListener("change", () => onCommit(input.value));
+  wrap.append(input);
+  return wrap;
+}
+
+function vectorFields(title, values, count, onCommit) {
+  const block = document.createElement("div");
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  const grid = document.createElement("div");
+  grid.className = "vec";
+  const labels = ["X", "Y", "Z", "W"];
+  const axes = ["axis-x", "axis-y", "axis-z", "axis-w"];
+  const next = values.slice(0, count).map((value) => round(value, 4));
+  for (let index = 0; index < count; index += 1) {
+    const name = document.createElement("span");
+    name.className = axes[index];
+    name.textContent = labels[index];
+    const input = document.createElement("input");
+    input.type = "number";
+    input.step = "0.01";
+    input.value = String(next[index]);
+    input.addEventListener("change", () => {
+      const parsed = Number(input.value);
+      if (!Number.isFinite(parsed)) return;
+      next[index] = parsed;
+      onCommit(next.slice());
+    });
+    grid.append(name, input);
+  }
+  block.append(heading, grid);
+  return block;
+}
+
+function rotationFields(pose, onCommit) {
+  const block = document.createElement("div");
+  const row = document.createElement("div");
+  row.className = "side-bar";
+  const heading = document.createElement("strong");
+  heading.textContent = "Rotation";
+  for (const [id, label] of [["quaternion", "Quaternion"], ["euler", "Euler °"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.classList.toggle("active", state.rotationDisplay === id);
+    button.addEventListener("click", () => {
+      state.rotationDisplay = id;
+      inspector.blur();
+      renderInspector(true);
+    });
+    row.append(button);
+  }
+  block.append(heading, row);
+  if (state.rotationDisplay === "euler") {
+    block.append(vectorFields("XYZ degrees", eulerDegrees(pose.quaternion), 3, (degrees) => {
+      onCommit(quaternionFromEuler(degrees));
+    }));
+  } else {
+    block.append(vectorFields("XYZW", pose.quaternion, 4, (quaternion) => {
+      onCommit(quaternion);
+    }));
+  }
+  return block;
 }
 
 function renderStats() {
@@ -485,13 +673,36 @@ for (const button of document.querySelectorAll("[data-mode]")) {
 for (const button of document.querySelectorAll("[data-space]")) {
   button.addEventListener("click", () => {
     view.setSpace(button.dataset.space);
+    state.space = button.dataset.space;
     document.querySelectorAll("[data-space]").forEach((item) => {
       item.classList.toggle("active", item === button);
     });
+    renderInspector(true);
   });
 }
 document.querySelector("[data-mode=translate]").classList.add("active");
 document.querySelector("[data-space=local]").classList.add("active");
+
+function showPanel(panel) {
+  state.panel = panel;
+  const jsonMode = panel === "json";
+  jsonBox.hidden = !jsonMode;
+  inspector.hidden = jsonMode;
+  hideCommentsLabel.hidden = !jsonMode;
+  document.querySelector("#show-json").classList.toggle("active", jsonMode);
+  document.querySelector("#show-props").classList.toggle("active", !jsonMode);
+  if (jsonMode) revealSelection(true);
+  else renderInspector(true);
+}
+
+document.querySelector("#show-json").addEventListener("click", () => showPanel("json"));
+document.querySelector("#show-props").addEventListener("click", () => showPanel("props"));
+inspector.addEventListener("submit", (event) => event.preventDefault());
+hideCommentsInput.addEventListener("change", () => {
+  state.hideComments = hideCommentsInput.checked;
+  writeJson();
+  revealSelection(true);
+});
 
 document.querySelector("#add-point").addEventListener("click", () => addLight("point"));
 document.querySelector("#add-dir").addEventListener("click", () => addLight("directional"));
@@ -507,8 +718,9 @@ jsonBox.addEventListener("input", () => {
   window.clearTimeout(jsonBox.timer);
   jsonBox.timer = window.setTimeout(() => {
     try {
-      const doc = JSON.parse(jsonBox.value);
+      let doc = JSON.parse(jsonBox.value);
       if (!sceneOf(doc)) throw new Error("Data.Scene is missing");
+      if (state.hideComments) doc = restoreComments(doc, state.doc);
       const selectedId = nodeId(state.selected);
       state.doc = doc;
       view.setDocument(doc, { keepSelection: true });

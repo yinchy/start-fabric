@@ -40,7 +40,15 @@
     <div id="view">
       <div id="stats-panel" hidden></div>
     </div>
-    <textarea id="json" spellcheck="false" aria-label="Fabric JSON"></textarea>
+    <aside id="side">
+      <div class="side-bar">
+        <button id="show-json" type="button" class="active">JSON</button>
+        <button id="show-props" type="button">Properties</button>
+        <label id="hide-comments"><input id="hide-comments-input" type="checkbox" checked> Hide comments</label>
+      </div>
+      <textarea id="json" spellcheck="false" aria-label="Fabric JSON"></textarea>
+      <form id="inspector" hidden></form>
+    </aside>
   </div>
   <aside id="assets">
     <div id="crumbs"></div>

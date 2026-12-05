@@ -123,6 +123,34 @@ export function listDir(paths, dir) {
   };
 }
 
+export function stripComments(value) {
+  if (Array.isArray(value)) return value.map(stripComments);
+  if (!value || typeof value !== "object") return value;
+  const out = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (key === "comment") continue;
+    out[key] = stripComments(child);
+  }
+  return out;
+}
+
+export function restoreComments(edited, original) {
+  if (Array.isArray(edited)) {
+    const source = Array.isArray(original) ? original : [];
+    return edited.map((item, index) => restoreComments(item, source[index]));
+  }
+  if (!edited || typeof edited !== "object") return edited;
+  const source = original && typeof original === "object" && !Array.isArray(original) ? original : {};
+  const out = {};
+  if (Object.prototype.hasOwnProperty.call(source, "comment") && !Object.prototype.hasOwnProperty.call(edited, "comment")) {
+    out.comment = source.comment;
+  }
+  for (const [key, child] of Object.entries(edited)) {
+    out[key] = key === "comment" ? child : restoreComments(child, source[key]);
+  }
+  return out;
+}
+
 export function safeJsonPath(path) {
   return typeof path === "string" &&
     !path.includes("..") &&
