@@ -62,7 +62,7 @@
                "Transform": {
                   "Position": [
                      0,
-                     0,
+                     1.3815,
                      1.1043
                   ],
                   "Rotation": [
@@ -170,7 +170,7 @@
          "Transform": {
             "Position": [
                0,
-               0,
+               0.1329,
                0
             ],
             "Rotation": [
