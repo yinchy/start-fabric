@@ -61,15 +61,15 @@
                },
                "Transform": {
                   "Position": [
-                     0,
-                     0,
-                     1.6026
+                     -0.4587,
+                     1,
+                     0
                   ],
                   "Rotation": [
+                     0.3346,
                      0,
                      0,
-                     0,
-                     1
+                     0.9424
                   ],
                   "Scale": [
                      1,
@@ -83,7 +83,63 @@
                      1,
                      1
                   ]
-               }
+               },
+               "aChildren": [
+                  {
+                     "Head": {
+                        "Self": "P-2"
+                     },
+                     "Name": "cube111",
+                     "Resource": {
+                        "sReference": "assets/cube111.glb"
+                     },
+                     "Transform": {
+                        "Position": [
+                           1.1339,
+                           0,
+                           0
+                        ],
+                        "Rotation": [
+                           0,
+                           0,
+                           0,
+                           1
+                        ],
+                        "Scale": [
+                           1,
+                           1,
+                           1
+                        ]
+                     }
+                  },
+                  {
+                     "Head": {
+                        "Self": "P-3"
+                     },
+                     "Name": "cube111",
+                     "Resource": {
+                        "sReference": "assets/cube111.glb"
+                     },
+                     "Transform": {
+                        "Position": [
+                           -0.6581,
+                           0.0008,
+                           0.513
+                        ],
+                        "Rotation": [
+                           -0.148,
+                           0.052,
+                           0.5752,
+                           0.8029
+                        ],
+                        "Scale": [
+                           1,
+                           1,
+                           1
+                        ]
+                     }
+                  }
+               ]
             }
          ]
       }
