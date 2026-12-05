@@ -32,7 +32,7 @@ const statsPanel = document.querySelector("#stats-panel");
 const state = {
   paths: [],
   assets: [],
-  assetDir: "",
+  assetDir: "assets",
   path: "",
   doc: null,
   selected: null,
