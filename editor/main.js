@@ -11,6 +11,7 @@ import {
   sceneOf,
   stripComments,
   restoreComments,
+  ensureTransform,
   toReference,
   walk,
 } from "./fabric.js";
@@ -93,11 +94,36 @@ function markDirty() {
 }
 
 function writeJson() {
+  window.clearTimeout(jsonBox.timer);
   state.suppress = true;
   const shown = state.hideComments ? stripComments(state.doc) : state.doc;
   jsonBox.value = JSON.stringify(shown, null, 3);
   state.suppress = false;
   revealSelection(false);
+}
+
+function liveNode(node) {
+  const id = nodeId(node);
+  if (!id) return node;
+  let found = node;
+  walk(sceneOf(state.doc), (current) => {
+    if (nodeId(current) === id) found = current;
+  });
+  return found;
+}
+
+function commitPose(node, partial) {
+  const current = liveNode(node);
+  const pose = { ...view.readPose(current), ...partial };
+  state.selected = current;
+  const applied = view.writePose(current, pose);
+  if (applied) return;
+  const transform = ensureTransform(current);
+  transform.Position = pose.position.map((value) => round(value, 4));
+  transform.Rotation = pose.quaternion.map((value) => round(value, 4));
+  transform.Scale = pose.scale.map((value) => round(value, 4));
+  writeJson();
+  markDirty();
 }
 
 function revealSelection(highlight) {
@@ -317,13 +343,13 @@ function renderInspector(force) {
   inspector.append(fields);
 
   inspector.append(vectorFields("Position", pose.position, 3, (position) => {
-    view.writePose(node, { ...view.readPose(node), position });
+    commitPose(node, { position });
   }));
   inspector.append(rotationFields(pose, (quaternion) => {
-    view.writePose(node, { ...view.readPose(node), quaternion });
+    commitPose(node, { quaternion });
   }));
   inspector.append(vectorFields("Scale", pose.scale, 3, (scale) => {
-    view.writePose(node, { ...view.readPose(node), scale });
+    commitPose(node, { scale });
   }));
 }
 
@@ -364,12 +390,14 @@ function vectorFields(title, values, count, onCommit) {
     input.type = "number";
     input.step = "0.01";
     input.value = String(next[index]);
-    input.addEventListener("change", () => {
+    const commit = () => {
       const parsed = Number(input.value);
       if (!Number.isFinite(parsed)) return;
       next[index] = parsed;
       onCommit(next.slice());
-    });
+    };
+    input.addEventListener("input", commit);
+    input.addEventListener("change", commit);
     grid.append(name, input);
   }
   block.append(heading, grid);
@@ -611,6 +639,7 @@ function download(path, content) {
 }
 
 async function save() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   if (!state.doc || !safeJsonPath(state.path)) {
     setStatus("Choose a .json path inside the repository before saving");
     return;
@@ -691,8 +720,10 @@ function showPanel(panel) {
   hideCommentsLabel.hidden = !jsonMode;
   document.querySelector("#show-json").classList.toggle("active", jsonMode);
   document.querySelector("#show-props").classList.toggle("active", !jsonMode);
-  if (jsonMode) revealSelection(true);
-  else renderInspector(true);
+  if (jsonMode) {
+    writeJson();
+    revealSelection(true);
+  } else renderInspector(true);
 }
 
 document.querySelector("#show-json").addEventListener("click", () => showPanel("json"));

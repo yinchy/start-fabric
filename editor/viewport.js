@@ -523,7 +523,7 @@ export function createViewport(container, hooks) {
 
   function writePose(node, pose) {
     const object = objects.get(node);
-    if (!object) return;
+    if (!object) return false;
     const position = new THREE.Vector3().fromArray(pose.position);
     const quaternion = new THREE.Quaternion().fromArray(pose.quaternion).normalize();
     const scale = new THREE.Vector3().fromArray(pose.scale);
@@ -540,6 +540,7 @@ export function createViewport(container, hooks) {
       if (state.space === "parent") syncDummy(object);
       attachGizmo();
     }
+    return true;
   }
 
   return {
