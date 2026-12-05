@@ -243,6 +243,13 @@ export function createViewport(container, hooks) {
     object.userData.stats = measure(mesh);
   }
 
+  function orientGltf(gltfScene) {
+    // glTF is Y-up. The fabric host maps +Y onto world +Z so a base at y = 0 sits on z = 0.
+    gltfScene.rotation.x = -Math.PI / 2;
+    gltfScene.updateMatrix();
+    return gltfScene;
+  }
+
   function addModel(object, node, generation) {
     const reference = node.Resource?.sReference;
     if (!reference) {
@@ -254,6 +261,7 @@ export function createViewport(container, hooks) {
       gltf.scene.traverse((child) => {
         child.userData.node = node;
       });
+      orientGltf(gltf.scene);
       object.add(gltf.scene);
       object.userData.stats = measure(gltf.scene);
       if (state.selected === node) selectionBox.setFromObject(object);
@@ -472,6 +480,7 @@ export function createViewport(container, hooks) {
     return new Promise((resolve) => {
       thumbLoader.load(modelUrl(reference), (gltf) => {
         const thumbScene = new THREE.Scene();
+        orientGltf(gltf.scene);
         thumbScene.add(gltf.scene);
         const box = new THREE.Box3().setFromObject(gltf.scene);
         const center = box.getCenter(new THREE.Vector3());
