@@ -49,12 +49,7 @@ const state = {
 const view = createViewport(document.querySelector("#view"), {
   repoRoot: () => new URL("../", import.meta.url),
   jsonPath: () => state.path || "scene.json",
-  onTransform: () => {
-    writeJson();
-    markDirty();
-    renderStats();
-    renderInspector();
-  },
+  onTransform: () => noteSceneChange(),
   onPick: (node) => select(node, "view"),
   onStats: () => renderStats(),
 });
@@ -93,13 +88,25 @@ function markDirty() {
   setStatus(`Editing ${state.path || "untitled"}`);
 }
 
-function writeJson() {
+function publishDocument() {
   window.clearTimeout(jsonBox.timer);
+  if (state.doc) view.pullTransforms(sceneOf(state.doc));
   state.suppress = true;
-  const shown = state.hideComments ? stripComments(state.doc) : state.doc;
-  jsonBox.value = JSON.stringify(shown, null, 3);
+  jsonBox.value = JSON.stringify(state.hideComments ? stripComments(state.doc) : state.doc, null, 3);
   state.suppress = false;
-  revealSelection(false);
+  if (state.panel === "json") revealSelection(false);
+}
+
+function writeJson() {
+  publishDocument();
+}
+
+function noteSceneChange() {
+  publishDocument();
+  markDirty();
+  renderTree();
+  renderStats();
+  renderInspector();
 }
 
 function liveNode(node) {
@@ -122,8 +129,7 @@ function commitPose(node, partial) {
   transform.Position = pose.position.map((value) => round(value, 4));
   transform.Rotation = pose.quaternion.map((value) => round(value, 4));
   transform.Scale = pose.scale.map((value) => round(value, 4));
-  writeJson();
-  markDirty();
+  noteSceneChange();
 }
 
 function revealSelection(highlight) {
@@ -260,13 +266,11 @@ function acceptDrop(parentNode, event) {
 
 function moveNode(node, parentNode) {
   const root = sceneOf(state.doc);
-  if (!view.reparent(node, parentNode)) return;
   detach(root, node);
   if (!parentNode.aChildren) parentNode.aChildren = [];
   parentNode.aChildren.push(node);
+  if (!view.reparent(node, parentNode)) noteSceneChange();
   select(node, "tree");
-  writeJson();
-  markDirty();
 }
 
 function select(node, source) {
@@ -325,31 +329,26 @@ function renderInspector(force) {
   fields.className = "fields";
   fields.append(textField("Name", node.Name || "", (value) => {
     node.Name = value;
-    renderTree();
-    writeJson();
-    markDirty();
+    noteSceneChange();
   }));
   fields.append(readOnlyField("Id", nodeId(node)));
   if (node.Resource) {
     fields.append(textField("Model", node.Resource.sReference || "", (value) => {
       node.Resource.sReference = value;
       view.setDocument(state.doc, { keepSelection: true });
-      writeJson();
-      markDirty();
+      noteSceneChange();
     }));
   }
   if (nodeClass(node) === "L") {
     fields.append(textField("Brightness", String(node.fBrightness ?? 1), (value) => {
       node.fBrightness = Number(value);
       view.setDocument(state.doc, { keepSelection: true });
-      writeJson();
-      markDirty();
+      noteSceneChange();
     }));
     fields.append(textField("Color", node.fColor || "FFFFFF", (value) => {
       node.fColor = value;
       view.setDocument(state.doc, { keepSelection: true });
-      writeJson();
-      markDirty();
+      noteSceneChange();
     }));
   }
   inspector.append(fields);
@@ -511,8 +510,7 @@ function addNode(node, parentNode) {
   parent.aChildren.push(node);
   view.setDocument(state.doc, { keepSelection: false });
   select(node, "tree");
-  writeJson();
-  markDirty();
+  noteSceneChange();
 }
 
 function addAsset(assetPath, parentNode) {
@@ -668,6 +666,7 @@ function confirmReplace(path) {
 
 async function save() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  publishDocument();
   if (!state.doc || !safeJsonPath(state.path)) {
     setStatus("Choose a .json path inside the repository before saving");
     return;
@@ -764,7 +763,7 @@ function showPanel(panel) {
   document.querySelector("#show-json").classList.toggle("active", jsonMode);
   document.querySelector("#show-props").classList.toggle("active", !jsonMode);
   if (jsonMode) {
-    writeJson();
+    publishDocument();
     revealSelection(true);
   } else renderInspector(true);
 }

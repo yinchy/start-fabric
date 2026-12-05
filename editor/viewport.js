@@ -543,6 +543,17 @@ export function createViewport(container, hooks) {
     return true;
   }
 
+  function pullTransforms(root) {
+    walk(root, (node) => {
+      const object = objects.get(node);
+      if (!object) return;
+      const transform = ensureTransform(node);
+      transform.Position = object.position.toArray().map(round);
+      transform.Rotation = object.quaternion.toArray().map(round);
+      transform.Scale = object.scale.toArray().map(round);
+    });
+  }
+
   return {
     setDocument,
     select,
@@ -555,5 +566,6 @@ export function createViewport(container, hooks) {
     resize,
     readPose,
     writePose,
+    pullTransforms,
   };
 }
