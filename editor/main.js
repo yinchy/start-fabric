@@ -168,22 +168,32 @@ async function readFile(path) {
   return response.text();
 }
 
+function jsonChoices() {
+  const choices = state.paths.filter((path) => path.endsWith(".json") && !path.startsWith("editor/"));
+  if (state.path?.endsWith(".json") && !state.path.startsWith("editor/") && !choices.includes(state.path)) {
+    choices.push(state.path);
+  }
+  return choices.sort((a, b) => a.localeCompare(b));
+}
+
 function fillFiles() {
-  const jsonFiles = state.paths.filter((path) => path.endsWith(".json") && !path.startsWith("editor/"));
+  const selected = state.path;
   fileSelect.replaceChildren();
-  for (const path of jsonFiles) {
+  for (const path of jsonChoices()) {
     const option = document.createElement("option");
     option.value = path;
     option.textContent = path;
     fileSelect.appendChild(option);
   }
-  if (state.path && ![...fileSelect.options].some((option) => option.value === state.path)) {
-    const option = document.createElement("option");
-    option.value = state.path;
-    option.textContent = state.path;
-    fileSelect.appendChild(option);
+  if (selected && [...fileSelect.options].some((option) => option.value === selected)) {
+    fileSelect.value = selected;
   }
-  if (state.path) fileSelect.value = state.path;
+}
+
+function rememberPath(path) {
+  if (!path || state.paths.includes(path)) return;
+  state.paths.push(path);
+  state.assets = state.paths.filter((item) => /\.(json|wasm|glb|gltf)$/i.test(item) && !item.startsWith("editor/") && !item.startsWith("worker/"));
 }
 
 function renderTree() {
@@ -472,6 +482,7 @@ function formatBytes(bytes) {
 function openDocument(doc, path, forceCamera) {
   state.doc = doc;
   state.path = path;
+  rememberPath(path);
   state.selected = sceneOf(doc);
   state.dirty = false;
   fillFiles();
@@ -623,7 +634,9 @@ function renderAssets() {
 }
 
 async function refreshListing() {
-  state.paths = await repoPaths();
+  const listed = await repoPaths();
+  if (state.path && !listed.includes(state.path)) listed.push(state.path);
+  state.paths = listed;
   state.assets = state.paths.filter((path) => /\.(json|wasm|glb|gltf)$/i.test(path) && !path.startsWith("editor/") && !path.startsWith("worker/"));
   fillFiles();
   renderAssets();
@@ -657,6 +670,8 @@ async function save() {
     const message = `Saved ${payload.path} to ${branch}.`;
     setStatus(message);
     notify(message, payload.url);
+    rememberPath(state.path);
+    refreshListing().catch(() => fillFiles());
     return;
   }
   download(state.path, content);
