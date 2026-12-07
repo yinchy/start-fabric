@@ -626,6 +626,7 @@ export function createViewport(container, hooks) {
   function writePose(node, pose) {
     const object = objects.get(node);
     if (!object) return false;
+    if ([...pose.position, ...pose.quaternion, ...pose.scale].some((value) => !Number.isFinite(value))) return false;
     const position = new THREE.Vector3().fromArray(pose.position);
     const quaternion = new THREE.Quaternion().fromArray(pose.quaternion).normalize();
     const scale = new THREE.Vector3().fromArray(pose.scale);

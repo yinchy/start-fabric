@@ -45,6 +45,7 @@ const state = {
   hideComments: true,
   rotationDisplay: "quaternion",
   space: "local",
+  editingField: false,
 };
 
 const view = createViewport(document.querySelector("#view"), {
@@ -218,7 +219,13 @@ function commitPose(node, partial) {
   const current = liveNode(node);
   const pose = { ...view.readPose(current), ...partial };
   state.selected = current;
-  const applied = view.writePose(current, pose);
+  state.editingField = true;
+  let applied = false;
+  try {
+    applied = view.writePose(current, pose);
+  } finally {
+    state.editingField = false;
+  }
   if (applied) return;
   const transform = ensureTransform(current);
   transform.Position = pose.position.map((value) => round(value, 4));
@@ -414,7 +421,7 @@ function quaternionFromEuler(degrees) {
 const FRAME_LABEL = { local: "Local", parent: "Parent", world: "World" };
 
 function renderInspector(force) {
-  if (!force && inspector.contains(document.activeElement)) return;
+  if (!force && (state.editingField || inspector.contains(document.activeElement))) return;
   inspector.replaceChildren();
   const node = state.selected;
   if (!node) {
@@ -526,14 +533,25 @@ function vectorFields(title, values, count, onCommit, defaults) {
     name.textContent = labels[index];
     const input = document.createElement("input");
     input.type = "number";
-    input.step = "0.01";
+    input.step = "any";
     input.value = String(next[index]);
     inputs.push(input);
     const commit = () => {
-      const parsed = Number(input.value);
+      const raw = input.value.trim();
+      if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(raw)) return;
+      const parsed = Number(raw);
       if (!Number.isFinite(parsed)) return;
-      next[index] = parsed;
-      onCommit(next.slice());
+      const current = inputs.map((field, fieldIndex) => {
+        if (fieldIndex === index) return parsed;
+        const text = field.value.trim();
+        if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text)) return next[fieldIndex];
+        const number = Number(text);
+        return Number.isFinite(number) ? number : next[fieldIndex];
+      });
+      current.forEach((value, fieldIndex) => {
+        next[fieldIndex] = value;
+      });
+      onCommit(current);
     };
     input.addEventListener("input", commit);
     input.addEventListener("change", commit);
