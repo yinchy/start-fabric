@@ -78,6 +78,29 @@ button, select, textarea {
   padding: 4px 8px;
 }
 
+.toolbar select#file,
+.toolbar button.file-action {
+  background: #1d3d56;
+  border-color: #3e6d90;
+  color: #d7e8f5;
+}
+
+.toolbar button.file-action:hover {
+  background: #275074;
+}
+
+.tool-field {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.toolbar select:disabled {
+  opacity: 0.35;
+}
+
 .toolbar button.active {
   background: var(--accent);
   color: var(--accent-ink);

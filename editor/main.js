@@ -817,8 +817,103 @@ function confirmReplace(path) {
   return window.confirm(`${path} already exists on ${BRANCH}. Saving will replace that file. Continue?`);
 }
 
-async function save() {
+function directoryOf(path) {
+  const slash = path.lastIndexOf("/");
+  return slash === -1 ? "" : path.slice(0, slash);
+}
+
+function repoPathFrom(reference, jsonPath) {
+  const stack = directoryOf(jsonPath).split("/").filter(Boolean);
+  for (const part of reference.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") stack.pop();
+    else stack.push(part);
+  }
+  return stack.join("/");
+}
+
+function retargetReference(reference, fromPath, toPath) {
+  if (typeof reference !== "string" || !reference || /^(https?:|data:|blob:)/i.test(reference)) return reference;
+  return toReference(toPath, repoPathFrom(reference, fromPath || toPath));
+}
+
+function retargetDocument(doc, fromPath, toPath) {
+  walk(sceneOf(doc), (node) => {
+    if (typeof node.Resource?.sReference === "string") {
+      node.Resource.sReference = retargetReference(node.Resource.sReference, fromPath, toPath);
+    }
+  });
+  if (Array.isArray(doc.Modules)) {
+    for (const module of doc.Modules) {
+      if (module && typeof module.sUrl === "string") module.sUrl = retargetReference(module.sUrl, fromPath, toPath);
+    }
+  }
+}
+
+function suggestSaveAsPath(path) {
+  if (!path) return "03-scene.json";
+  const slash = path.lastIndexOf("/");
+  const dir = slash === -1 ? "" : path.slice(0, slash + 1);
+  const file = path.slice(slash + 1).replace(/\.json$/i, "");
+  const next = file.endsWith("-copy") ? `${file}-2` : `${file}-copy`;
+  return `${dir}${next}.json`;
+}
+
+function referenceTooLong(doc) {
+  let tooLong = false;
+  walk(sceneOf(doc), (node) => {
+    const reference = node.Resource?.sReference;
+    if (typeof reference === "string" && reference.length > 127) tooLong = true;
+  });
+  return tooLong;
+}
+
+async function postSave(path, doc) {
   notify("Saving in progress");
+  const content = JSON.stringify(doc, null, 3);
+  const response = await fetch("/api/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path, content }),
+  });
+  if (response.ok) {
+    return { ok: true, payload: await response.json(), content };
+  }
+  return { ok: false, payload: await response.json().catch(() => ({})), content };
+}
+
+function adoptSaved(path, doc, reloadView) {
+  const selectedId = nodeId(state.selected);
+  state.doc = doc;
+  state.path = path;
+  state.loadedFromRepo = true;
+  state.replaceConfirmed = path;
+  if (reloadView) {
+    view.setDocument(doc, { keepSelection: true });
+    let selected = sceneOf(doc);
+    walk(sceneOf(doc), (node) => {
+      if (nodeId(node) === selectedId) selected = node;
+    });
+    state.selected = selected;
+    view.select(selected);
+    resetHistory();
+  }
+  state.dirty = false;
+  writeJson();
+  renderTree();
+  renderStats();
+  rememberSaved(path);
+  refreshListing().catch(() => fillFiles());
+}
+
+function reportSaved(path, result) {
+  const branch = result.payload.branch || "GitHub";
+  const message = `Saved ${result.payload.path || path} to ${branch}.`;
+  setStatus(message);
+  notify(message);
+}
+
+async function save() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   publishDocument();
   if (!state.doc || !safeJsonPath(state.path)) {
@@ -836,29 +931,63 @@ async function save() {
     }
     state.replaceConfirmed = state.path;
   }
-  const content = JSON.stringify(state.doc, null, 3);
-  const response = await fetch("/api/save", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ path: state.path, content }),
-  });
-  if (response.ok) {
-    const payload = await response.json();
-    state.dirty = false;
-    const branch = payload.branch || "GitHub";
-    const message = `Saved ${payload.path} to ${branch}.`;
-    setStatus(message);
-    notify(message);
-    rememberSaved(state.path);
-    refreshListing().catch(() => fillFiles());
+  const result = await postSave(state.path, state.doc);
+  if (result.ok) {
+    adoptSaved(state.path, state.doc, false);
+    reportSaved(state.path, result);
     return;
   }
-  download(state.path, content);
-  const payload = await response.json().catch(() => ({}));
+  download(state.path, result.content);
   state.dirty = false;
-  const message = payload.error || `Downloaded ${state.path}. The save endpoint is not available yet.`;
+  const message = result.payload.error || `Downloaded ${state.path}. The save endpoint is not available yet.`;
   setStatus(message);
   notify(message);
+}
+
+async function saveAs() {
+  if (!state.doc) {
+    setStatus("Load or create a scene before saving");
+    return;
+  }
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  publishDocument();
+  const entered = window.prompt("Save the current scene as a JSON path in the repository", suggestSaveAsPath(state.path));
+  if (entered == null) return;
+  const path = entered.trim();
+  if (!path) return;
+  if (!safeJsonPath(path)) {
+    setStatus("Use a simple path ending in .json");
+    return;
+  }
+  if (path === state.path) {
+    await save();
+    return;
+  }
+  const exists = await fileExists(path);
+  if (exists && !confirmReplace(path)) {
+    setStatus(`Save cancelled. ${path} was not replaced.`);
+    return;
+  }
+  const fromPath = state.path;
+  const moved = directoryOf(fromPath || path) !== directoryOf(path);
+  const doc = moved ? JSON.parse(JSON.stringify(state.doc)) : state.doc;
+  if (moved) retargetDocument(doc, fromPath, path);
+  if (referenceTooLong(doc)) {
+    const message = "A model path is longer than 127 characters. Save As was not written.";
+    setStatus(message);
+    notify(message);
+    return;
+  }
+  const result = await postSave(path, doc);
+  if (!result.ok) {
+    download(path, result.content);
+    const message = result.payload.error || `Downloaded ${path}. The save endpoint is not available yet.`;
+    setStatus(message);
+    notify(message);
+    return;
+  }
+  adoptSaved(path, doc, moved);
+  reportSaved(path, result);
 }
 
 document.querySelector("#reload").addEventListener("click", async () => {
@@ -898,12 +1027,16 @@ inspector.addEventListener("focusin", (event) => {
 document.querySelector("#save").addEventListener("click", () => {
   save().catch((error) => setStatus(error.message));
 });
+document.querySelector("#save-as").addEventListener("click", () => {
+  saveAs().catch((error) => setStatus(error.message));
+});
+
+const planesSelect = document.querySelector("#planes");
+const centerSelect = document.querySelector("#center");
 
 function updateCenterButtons() {
   const rotating = document.querySelector("[data-mode=rotate]").classList.contains("active");
-  document.querySelectorAll("[data-center]").forEach((button) => {
-    button.disabled = !rotating;
-  });
+  centerSelect.disabled = !rotating;
 }
 
 for (const button of document.querySelectorAll("[data-mode]")) {
@@ -915,30 +1048,16 @@ for (const button of document.querySelectorAll("[data-mode]")) {
     updateCenterButtons();
   });
 }
-for (const button of document.querySelectorAll("[data-space]")) {
-  button.addEventListener("click", () => {
-    view.setSpace(button.dataset.space);
-    state.space = button.dataset.space;
-    document.querySelectorAll("[data-space]").forEach((item) => {
-      item.classList.toggle("active", item === button);
-    });
-    renderInspector(true);
-  });
-}
+planesSelect.addEventListener("change", () => {
+  view.setSpace(planesSelect.value);
+  state.space = planesSelect.value;
+  renderInspector(true);
+});
+centerSelect.addEventListener("change", () => {
+  view.setRotationCenter(centerSelect.value);
+});
 document.querySelector("[data-mode=translate]").classList.add("active");
-document.querySelector("[data-space=local]").classList.add("active");
-document.querySelector("[data-center=local]").classList.add("active");
 updateCenterButtons();
-
-for (const button of document.querySelectorAll("[data-center]")) {
-  button.addEventListener("click", () => {
-    if (button.disabled) return;
-    view.setRotationCenter(button.dataset.center);
-    document.querySelectorAll("[data-center]").forEach((item) => {
-      item.classList.toggle("active", item === button);
-    });
-  });
-}
 
 const snapPanel = document.querySelector("#snap-settings");
 document.querySelector("#snap-open").addEventListener("click", () => {

@@ -17,9 +17,10 @@
 <body>
   <header class="toolbar">
     <select id="file" aria-label="Fabric JSON"></select>
-    <button id="reload" type="button">Load</button>
-    <button id="new" type="button">New</button>
-    <button id="save" type="button">Save</button>
+    <button id="reload" class="file-action" type="button">Load</button>
+    <button id="new" class="file-action" type="button">New</button>
+    <button id="save" class="file-action" type="button">Save</button>
+    <button id="save-as" class="file-action" type="button">Save As...</button>
     <button id="undo" type="button" disabled>Undo</button>
     <button id="redo" type="button" disabled>Redo</button>
     <button id="delete-node" type="button">Delete</button>
@@ -28,15 +29,20 @@
     <button data-mode="rotate" type="button">Rotate</button>
     <button data-mode="scale" type="button">Scale</button>
     <span class="sep"></span>
-    <span class="tool-label">Planes</span>
-    <button data-space="local" type="button">Local</button>
-    <button data-space="parent" type="button">Parent</button>
-    <button data-space="world" type="button">World</button>
-    <span class="sep"></span>
-    <span class="tool-label">Center</span>
-    <button data-center="local" type="button" disabled>Local</button>
-    <button data-center="parent" type="button" disabled>Parent</button>
-    <button data-center="world" type="button" disabled>World</button>
+    <label class="tool-field">Planes
+      <select id="planes" aria-label="Planes">
+        <option value="local" selected>Local</option>
+        <option value="parent">Parent</option>
+        <option value="world">World</option>
+      </select>
+    </label>
+    <label class="tool-field">Center
+      <select id="center" aria-label="Rotation center" disabled>
+        <option value="local" selected>Local</option>
+        <option value="parent">Parent</option>
+        <option value="world">World</option>
+      </select>
+    </label>
     <button id="snap-open" type="button">Snap</button>
     <span class="sep"></span>
     <button id="add-point" class="soon" type="button" aria-disabled="true">Add point light</button>
