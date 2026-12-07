@@ -66,10 +66,10 @@
                      0
                   ],
                   "Rotation": [
+                     -0.4226,
                      0,
                      0,
-                     0,
-                     1
+                     0.9063
                   ],
                   "Scale": [
                      1,
@@ -84,35 +84,7 @@
                      1
                   ]
                },
-               "aChildren": [
-                  {
-                     "Head": {
-                        "Self": "L-1"
-                     },
-                     "Name": "Point light",
-                     "sKind": "point",
-                     "fBrightness": 20,
-                     "fColor": "0000FF",
-                     "Transform": {
-                        "Position": [
-                           0.5963,
-                           -1.7985,
-                           -0.1325
-                        ],
-                        "Rotation": [
-                           0,
-                           0,
-                           0,
-                           1
-                        ],
-                        "Scale": [
-                           1,
-                           1,
-                           1
-                        ]
-                     }
-                  }
-               ]
+               "aChildren": []
             },
             {
                "Head": {
