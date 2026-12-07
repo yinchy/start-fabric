@@ -319,6 +319,7 @@ export function createViewport(container, hooks) {
     if (!pressedGizmo) return;
     state.dragging = true;
     orbit.enabled = false;
+    hooks.onEditStart?.();
     const object = selectedObject();
     if (!object) return;
     if (orbiting()) captureOrbit(object);

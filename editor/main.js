@@ -4,6 +4,7 @@ import {
   blankFabric,
   contains,
   detach,
+  findParent,
   listDir,
   nodeClass,
   nodeId,
@@ -52,6 +53,7 @@ const view = createViewport(document.querySelector("#view"), {
   onTransform: () => noteSceneChange(),
   onPick: (node) => select(node, "view"),
   onStats: () => renderStats(),
+  onEditStart: () => checkpoint(),
 });
 
 const notice = document.querySelector("#notice");
@@ -106,6 +108,100 @@ function noteSceneChange() {
   renderTree();
   renderStats();
   renderInspector();
+  updateHistoryButtons();
+}
+
+const history = [];
+let historyAt = -1;
+let applyingHistory = false;
+
+function resetHistory() {
+  history.length = 0;
+  historyAt = -1;
+  if (state.doc) {
+    history.push(JSON.stringify(state.doc));
+    historyAt = 0;
+  }
+  updateHistoryButtons();
+}
+
+function checkpoint() {
+  if (applyingHistory || !state.doc) return;
+  const snap = JSON.stringify(state.doc);
+  if (history[historyAt] === snap) {
+    if (historyAt < history.length - 1) history.splice(historyAt + 1);
+  } else {
+    history.splice(historyAt + 1);
+    history.push(snap);
+    historyAt = history.length - 1;
+    if (history.length > 80) {
+      history.shift();
+      historyAt -= 1;
+    }
+  }
+  updateHistoryButtons();
+}
+
+function applyHistory() {
+  const doc = JSON.parse(history[historyAt]);
+  const selectedId = nodeId(state.selected);
+  applyingHistory = true;
+  state.doc = doc;
+  view.setDocument(doc, { keepSelection: false });
+  let selected = sceneOf(doc);
+  walk(sceneOf(doc), (node) => {
+    if (nodeId(node) === selectedId) selected = node;
+  });
+  select(selected, "history");
+  publishDocument();
+  markDirty();
+  applyingHistory = false;
+  updateHistoryButtons();
+}
+
+function canUndo() {
+  if (!state.doc || historyAt < 0) return false;
+  if (JSON.stringify(state.doc) !== history[historyAt]) return true;
+  return historyAt > 0;
+}
+
+function undo() {
+  if (!canUndo()) return;
+  const snap = JSON.stringify(state.doc);
+  if (history[historyAt] !== snap) {
+    history.splice(historyAt + 1);
+    history.push(snap);
+  } else {
+    historyAt -= 1;
+  }
+  applyHistory();
+}
+
+function redo() {
+  if (historyAt >= history.length - 1) return;
+  historyAt += 1;
+  applyHistory();
+}
+
+function updateHistoryButtons() {
+  const undoButton = document.querySelector("#undo");
+  const redoButton = document.querySelector("#redo");
+  if (undoButton) undoButton.disabled = !canUndo();
+  if (redoButton) redoButton.disabled = historyAt >= history.length - 1;
+}
+
+function deleteNode(node) {
+  const root = sceneOf(state.doc);
+  if (!node || !root || node === root) {
+    setStatus("The root cannot be deleted");
+    return;
+  }
+  checkpoint();
+  const parent = findParent(root, node) || root;
+  detach(root, node);
+  view.setDocument(state.doc, { keepSelection: false });
+  select(parent, "tree");
+  noteSceneChange();
 }
 
 function liveNode(node) {
@@ -226,6 +322,17 @@ function renderNode(node, depth) {
   const label = document.createElement("span");
   label.textContent = node.Name || nodeId(node);
   row.append(cls, label);
+  if (node !== sceneOf(state.doc)) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "node-delete";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteNode(node);
+    });
+    row.append(remove);
+  }
   row.addEventListener("click", () => select(node, "tree"));
   row.addEventListener("dragstart", (event) => {
     event.dataTransfer.setData("application/x-fabric-node", nodeId(node));
@@ -264,6 +371,7 @@ function acceptDrop(parentNode, event) {
 }
 
 function moveNode(node, parentNode) {
+  checkpoint();
   const root = sceneOf(state.doc);
   detach(root, node);
   if (!parentNode.aChildren) parentNode.aChildren = [];
@@ -519,6 +627,7 @@ function openDocument(doc, path, forceCamera, loadedFromRepo) {
   renderAssets();
   if (state.selected) select(state.selected, "load");
   setStatus(`Loaded ${path}`);
+  resetHistory();
 }
 
 async function loadPath(path) {
@@ -529,6 +638,7 @@ async function loadPath(path) {
 }
 
 function addNode(node, parentNode) {
+  checkpoint();
   const root = sceneOf(state.doc);
   const parent = parentNode || state.selected || root;
   if (!parent.aChildren) parent.aChildren = [];
@@ -761,6 +871,12 @@ document.querySelector("#new").addEventListener("click", async () => {
   markDirty();
 });
 
+document.querySelector("#undo").addEventListener("click", undo);
+document.querySelector("#redo").addEventListener("click", redo);
+document.querySelector("#delete-node").addEventListener("click", () => deleteNode(state.selected));
+inspector.addEventListener("focusin", (event) => {
+  if (event.target instanceof HTMLInputElement && !event.target.readOnly) checkpoint();
+});
 document.querySelector("#save").addEventListener("click", () => {
   save().catch((error) => setStatus(error.message));
 });
@@ -865,6 +981,7 @@ jsonBox.addEventListener("input", () => {
       let doc = JSON.parse(jsonBox.value);
       if (!sceneOf(doc)) throw new Error("Data.Scene is missing");
       if (state.hideComments) doc = restoreComments(doc, state.doc);
+      checkpoint();
       const selectedId = nodeId(state.selected);
       state.doc = doc;
       view.setDocument(doc, { keepSelection: true });
@@ -905,6 +1022,30 @@ window.addEventListener("keydown", (event) => {
     button.classList.toggle("active", button.dataset.mode === mode);
   });
   updateCenterButtons();
+});
+
+window.addEventListener("keydown", (event) => {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+    const key = event.key.toLowerCase();
+    const undoKey = (event.ctrlKey || event.metaKey) && (key === "z" || key === "y");
+    if (!undoKey) return;
+  }
+  const key = event.key.toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && key === "z" && !event.shiftKey) {
+    event.preventDefault();
+    undo();
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && (key === "y" || (key === "z" && event.shiftKey))) {
+    event.preventDefault();
+    redo();
+    return;
+  }
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+  if (event.key === "Delete" || event.key === "Backspace") {
+    event.preventDefault();
+    deleteNode(state.selected);
+  }
 });
 
 await refreshListing();

@@ -291,6 +291,16 @@ button, select, textarea {
   cursor: pointer;
 }
 
+.node-delete {
+  margin-left: auto;
+  margin-right: 6px;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  padding: 0 4px;
+  cursor: pointer;
+}
+
 .node:hover, .node.drop { background: #2a3340; }
 
 .node.selected { background: #3a3428; }
