@@ -1,3 +1,5 @@
+**Before you start, fork the [yinchy/start-fabric](https://github.com/yinchy/start-fabric) repository to your own GitHub account.** Every step below uses your fork, so replace `<your-github-id>` with your GitHub username.
+
 Two sites are involved. GitHub issues the token, and Cloudflare stores it for the Worker. The Worker code that sends the JSON to GitHub still has to be in the repo; these steps only give that code permission to commit.
 
 **On [github.com](http://github.com), create the token**
@@ -6,7 +8,7 @@ Two sites are involved. GitHub issues the token, and Cloudflare stores it for th
 
 2. Name it, and set an expiration.
 
-3. Set **Resource owner** to `yinchy`.
+3. Set **Resource owner** to `<your-github-id>`, your own GitHub account.
 
 4. Set **Repository access** to **Only select repositories**, and choose `start-fabric`.
 
@@ -18,7 +20,7 @@ Two sites are involved. GitHub issues the token, and Cloudflare stores it for th
 
 1. Sign in at [[dash.cloudflare.com](http://dash.cloudflare.com)]([https://dash.cloudflare.com](https://dash.cloudflare.com)).
 
-2. Go to **Workers & Pages**, then **Create**, and import the `yinchy/start-fabric` repository. GitHub will ask you to install and authorize the **Cloudflare Workers & Pages** app on the `yinchy` account. Limit it to this repository.
+2. Go to **Workers & Pages**, then **Create**, and import the `<your-github-id>/start-fabric` fork. GitHub will ask you to install and authorize the **Cloudflare Workers & Pages** app on your account. Limit it to this repository.
 
 3. Leave the build command empty, keep the deploy command as `npx wrangler deploy`, and deploy once so the Worker exists.
 
