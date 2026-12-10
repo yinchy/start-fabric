@@ -11,3 +11,11 @@ A small, self-contained example for loading a fabric in Artemis or Rubidium. The
 5. Paste that HTTPS URL into Artemis or Rubidium to load the example.
 
 The examples refer to `map.wasm` and model files in this repository. Keep those files in place in your fork so the examples can load them. `Resource.sReference` currently has a **127-character limit**, so keep model paths within that length.
+
+## Set up the Scene Maker (editing the spatial fabrics)
+
+The Scene Maker is a web editor for changing the fabric JSON files visually. It runs on Cloudflare Workers and saves changes back to your fork on GitHub.
+
+1. **Sign up for Cloudflare:** create a free account at [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up) and verify your email.
+2. **Set up the Scene Maker:** follow [editor-setup.md](editor-setup.md) to create a GitHub token, deploy the Worker, and store the token as a secret.
+3. **Start editing:** see [using-the-editor.md](using-the-editor.md) for quickstart steps and a sample save.
